@@ -25,15 +25,22 @@ from aiogram.webhook.aiohttp_server import (
 load_dotenv()
 
 TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = os.getenv("ADMIN_ID")
+ADMIN_IDS_RAW = os.getenv("ADMIN_IDS")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
 
-if not TOKEN or not ADMIN_ID or not WEBHOOK_SECRET:
+if not TOKEN or not ADMIN_IDS_RAW or not WEBHOOK_SECRET:
     raise SystemExit(
-        "Не заданы BOT_TOKEN, ADMIN_ID или WEBHOOK_SECRET"
+        "Не заданы BOT_TOKEN, ADMIN_IDS или WEBHOOK_SECRET"
     )
 
-ADMIN_ID = int(ADMIN_ID)
+ADMIN_IDS = [
+    int(admin_id.strip())
+    for admin_id in ADMIN_IDS_RAW.split(",")
+    if admin_id.strip()
+]
+
+if not ADMIN_IDS:
+    raise SystemExit("Список ADMIN_IDS пуст")
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
@@ -209,22 +216,24 @@ async def confirm_booking(message: Message, state: FSMContext):
     )
 
     try:
-        await bot.send_message(
-            ADMIN_ID,
-            notification,
-            reply_markup=admin_keyboard(booking_id)
-        )
+        for admin_id in ADMIN_IDS:
+            await bot.send_message(
+                admin_id,
+                notification,
+                reply_markup=admin_keyboard(booking_id)
+            )
     except Exception:
         pending_bookings.pop(booking_id, None)
         await message.answer(
-            "Не удалось отправить заявку. Попробуй позже."
+            "Не удалось отправить заявку всем администраторам. "
+            "Попробуй позже."
         )
         await state.clear()
         return
 
     await state.clear()
     await message.answer(
-        "✅ Заявка отправлена владельцу!\n\n"
+        "✅ Заявка отправлена администраторам!\n\n"
         "Ожидай подтверждения записи 💈",
         reply_markup=main_menu
     )
@@ -232,7 +241,7 @@ async def confirm_booking(message: Message, state: FSMContext):
 
 @dp.callback_query(lambda c: c.data.startswith("accept:"))
 async def accept_booking(callback: CallbackQuery):
-    if callback.from_user.id != ADMIN_ID:
+    if callback.from_user.id not in ADMIN_IDS:
         await callback.answer(
             "У тебя нет доступа!", show_alert=True
         )
@@ -264,7 +273,7 @@ async def accept_booking(callback: CallbackQuery):
 
 @dp.callback_query(lambda c: c.data.startswith("reject:"))
 async def reject_booking(callback: CallbackQuery):
-    if callback.from_user.id != ADMIN_ID:
+    if callback.from_user.id not in ADMIN_IDS:
         await callback.answer(
             "У тебя нет доступа!", show_alert=True
         )
