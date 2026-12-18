@@ -29,7 +29,9 @@ ADMIN_ID = os.getenv("ADMIN_ID")
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET")
 
 if not TOKEN or not ADMIN_ID or not WEBHOOK_SECRET:
-    raise SystemExit("Не заданы BOT_TOKEN, ADMIN_ID или WEBHOOK_SECRET")
+    raise SystemExit(
+        "Не заданы BOT_TOKEN, ADMIN_ID или WEBHOOK_SECRET"
+    )
 
 ADMIN_ID = int(ADMIN_ID)
 
@@ -86,13 +88,18 @@ async def start(message: Message, state: FSMContext):
 
 @dp.message(Command("myid"))
 async def my_id(message: Message):
-    await message.answer(f"Твой Telegram ID: {message.from_user.id}")
+    await message.answer(
+        f"Твой Telegram ID: {message.from_user.id}"
+    )
 
 
 @dp.message(Command("cancel"))
 async def cancel(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("❌ Запись отменена.", reply_markup=main_menu)
+    await message.answer(
+        "❌ Запись отменена.",
+        reply_markup=main_menu
+    )
 
 
 @dp.message(lambda m: m.text == "💈 Записаться")
@@ -121,19 +128,28 @@ async def get_name(message: Message, state: FSMContext):
 @dp.message(Booking.booking_date)
 async def get_date(message: Message, state: FSMContext):
     try:
-        booking_date = date.fromisoformat((message.text or "").strip())
+        booking_date = date.fromisoformat(
+            (message.text or "").strip()
+        )
 
         if booking_date < date.today():
             await message.answer("Эта дата уже прошла.")
             return
 
     except ValueError:
-        await message.answer("Неверная дата! Формат: ГГГГ-ММ-ДД")
+        await message.answer(
+            "Неверная дата! Формат: ГГГГ-ММ-ДД"
+        )
         return
 
-    await state.update_data(booking_date=booking_date.isoformat())
+    await state.update_data(
+        booking_date=booking_date.isoformat()
+    )
     await state.set_state(Booking.booking_time)
-    await message.answer("🕒 На какое время записать тебя?\n\nНапример: 15:30")
+    await message.answer(
+        "🕒 На какое время записать тебя?\n\n"
+        "Например: 15:30"
+    )
 
 
 @dp.message(Booking.booking_time)
@@ -143,7 +159,9 @@ async def get_time(message: Message, state: FSMContext):
             (message.text or "").strip(), "%H:%M"
         ).strftime("%H:%M")
     except ValueError:
-        await message.answer("Неверное время! Например: 15:30")
+        await message.answer(
+            "Неверное время! Например: 15:30"
+        )
         return
 
     await state.update_data(booking_time=booking_time)
@@ -198,7 +216,9 @@ async def confirm_booking(message: Message, state: FSMContext):
         )
     except Exception:
         pending_bookings.pop(booking_id, None)
-        await message.answer("Не удалось отправить заявку. Попробуй позже.")
+        await message.answer(
+            "Не удалось отправить заявку. Попробуй позже."
+        )
         await state.clear()
         return
 
@@ -213,14 +233,19 @@ async def confirm_booking(message: Message, state: FSMContext):
 @dp.callback_query(lambda c: c.data.startswith("accept:"))
 async def accept_booking(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
-        await callback.answer("У тебя нет доступа!", show_alert=True)
+        await callback.answer(
+            "У тебя нет доступа!", show_alert=True
+        )
         return
 
     booking_id = callback.data.split(":")[1]
     booking = pending_bookings.get(booking_id)
 
     if not booking or booking["status"] != "pending":
-        await callback.answer("Заявка уже обработана или не найдена.", show_alert=True)
+        await callback.answer(
+            "Заявка уже обработана или не найдена.",
+            show_alert=True
+        )
         return
 
     booking["status"] = "accepted"
@@ -240,14 +265,19 @@ async def accept_booking(callback: CallbackQuery):
 @dp.callback_query(lambda c: c.data.startswith("reject:"))
 async def reject_booking(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
-        await callback.answer("У тебя нет доступа!", show_alert=True)
+        await callback.answer(
+            "У тебя нет доступа!", show_alert=True
+        )
         return
 
     booking_id = callback.data.split(":")[1]
     booking = pending_bookings.get(booking_id)
 
     if not booking or booking["status"] != "pending":
-        await callback.answer("Заявка уже обработана или не найдена.", show_alert=True)
+        await callback.answer(
+            "Заявка уже обработана или не найдена.",
+            show_alert=True
+        )
         return
 
     booking["status"] = "rejected"
@@ -324,9 +354,20 @@ async def main():
 
     setup_application(app, dp, bot=bot)
 
-    port = int(os.getenv("PORT", "10000"))
+    runner = web.AppRunner(app)
+    await runner.setup()
 
-    web.run_app(app, host="0.0.0.0", port=port)
+    port = int(os.getenv("PORT", "10000"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+
+    await site.start()
+
+    print(f"SpecialBarber запущен на порту {port}!")
+
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
 
 
 if __name__ == "__main__":
